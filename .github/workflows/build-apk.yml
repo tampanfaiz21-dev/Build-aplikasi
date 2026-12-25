@@ -1,0 +1,48 @@
+name: Build APK Factory Project
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_zip_url:
+        description: 'Raw URL ZIP project (hasil push dari AURION ke repo ini)'
+        required: true
+      app_label:
+        description: 'Label buat nama file APK hasil (bebas, cuma penanda)'
+        required: false
+        default: 'app'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download project zip
+        run: |
+          curl -L -f "${{ github.event.inputs.project_zip_url }}" -o project.zip
+          mkdir -p project
+          unzip -q project.zip -d project
+          PROJECT_DIR=$(find project -maxdepth 1 -mindepth 1 -type d | head -n1)
+          if [ -z "$PROJECT_DIR" ]; then echo "Gagal menemukan folder project di dalam zip"; exit 1; fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.4'
+
+      - name: Build debug APK
+        run: |
+          cd "$PROJECT_DIR"
+          gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK sebagai artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ github.event.inputs.app_label }}-apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
